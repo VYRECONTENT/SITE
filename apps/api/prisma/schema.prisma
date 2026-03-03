@@ -1,0 +1,329 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum RoleName {
+  SUPERADMIN
+  ADMIN
+  OPERATOR
+  AUDITOR
+  VALIDATOR
+}
+
+enum TicketStatus {
+  OPEN
+  CLOSED
+}
+
+enum TicketCategory {
+  GIROS_GRATIS
+  CASHBACK
+  SUPERODD
+  BUG
+  SUREBET
+  TORNEIO
+  OUTRO
+}
+
+enum UsedAccount {
+  AMARO
+  LUIZ
+  ERIKA
+  OUTROS
+}
+
+enum WithdrawalBatchStatus {
+  OPEN
+  PARTIAL
+  PAID
+}
+
+enum PayoutStatus {
+  PENDING
+  PAID
+}
+
+enum WithdrawalRequestStatus {
+  PENDING
+  APPROVED
+  DENIED
+  PAID
+}
+
+model Profile {
+  id        Int      @id @default(autoincrement())
+  slug      String   @unique
+  name      String
+  isActive  Boolean  @default(true)
+  // Se preenchido, o acesso ao painel expira nessa data ("lifetime" = null)
+  accessUntil DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  users              User[]
+  operatorProfiles   OperatorProfile[]
+  tickets            Ticket[]
+  withdrawals        WithdrawalBatch[]
+  withdrawalRequests WithdrawalRequest[]
+  initialCash        InitialCash[]
+  auditLogs          AuditLog[]
+  config             AppConfig?
+}
+
+model User {
+  id           String   @id @default(uuid())
+  name         String
+  email        String   @unique
+  passwordHash String
+  isActive     Boolean  @default(true)
+  lastLoginAt  DateTime?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  // Multi-tenant: cada usuário pertence a um profile (painel)
+  profileId Int     @default(1)
+  profile   Profile @relation(fields: [profileId], references: [id], onDelete: Restrict)
+
+  roles           UserRole[]
+  operatorProfile OperatorProfile?
+
+  initialCashSet    InitialCash[]     @relation("InitialCashSetBy")
+  payouts           Payout[]          @relation("PayoutOperator")
+  tickets           Ticket[]          @relation("TicketCreatedBy")
+  withdrawals       WithdrawalBatch[] @relation("WithdrawalCreatedBy")
+  payoutsConfirmed  Payout[]          @relation("PayoutConfirmedBy")
+
+  withdrawalRequests  WithdrawalRequest[] @relation("WithdrawalRequestOperator")
+  withdrawalDecisions WithdrawalRequest[] @relation("WithdrawalRequestDecider")
+  withdrawalPayments  WithdrawalRequest[] @relation("WithdrawalRequestPayer")
+  auditLogs           AuditLog[]
+
+  @@index([profileId])
+}
+
+model Role {
+  id    String   @id @default(uuid())
+  name  RoleName @unique
+  users UserRole[]
+}
+
+model UserRole {
+  id     String @id @default(uuid())
+  userId String
+  roleId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role   Role   @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, roleId])
+  @@index([userId])
+}
+
+model OperatorProfile {
+  percentHistory OperatorPercentHistory[]
+  id                  String  @id @default(uuid())
+  userId              String  @unique
+  profileId           Int     @default(1)
+  percent             Decimal @default(0.0)
+  isContributor       Boolean @default(false)
+  contributionPercent Decimal @default(0.0)
+  canSeeCashTotal     Boolean @default(false)
+  canSeeFlags         Boolean @default(false)
+  canSeeAllTickets    Boolean @default(false)
+  canEditTickets      Boolean @default(false)
+  canDeleteTickets    Boolean @default(false)
+
+  // Perfis/Contas individuais (para operadores não-globais)
+  accountsJson         String  @default("[]")
+
+  pixKey        String?
+  isGlobal      Boolean @default(false)
+  globalPercent Decimal @default(0.0)
+
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  profile Profile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([profileId])
+}
+
+model InitialCash {
+  id        String   @id @default(uuid())
+  amount    Decimal  @default(0.0)
+  profileId Int      @default(1)
+  setById   String
+  setAt     DateTime @default(now())
+
+  profile Profile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  setBy   User    @relation("InitialCashSetBy", fields: [setById], references: [id])
+
+  @@index([profileId])
+}
+
+model Ticket {
+  id               String       @id @default(uuid())
+  status           TicketStatus @default(OPEN)
+  category         TicketCategory
+  targetName       String
+  description      String?
+  usedAccount      UsedAccount
+  // Nome da conta (customizável via Config). Quando preenchido, ele domina as quebras/agrupamentos por conta.
+  usedAccountLabel String?
+
+  // Modo compartilhado (co-invest)
+  otherFeePercent Decimal?
+  myInvest        Decimal?
+  theirInvest     Decimal?
+  coverLoss100    Boolean @default(false)
+
+  initialAmount     Decimal
+  finalAmount       Decimal?
+  resultAmount      Decimal?
+  grossResultAmount Decimal?
+
+  openedAt DateTime  @default(now())
+  closedAt DateTime?
+
+  profileId   Int    @default(1)
+  createdById String
+
+  profile   Profile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  createdBy  User    @relation("TicketCreatedBy", fields: [createdById], references: [id])
+
+  @@index([profileId])
+  @@index([status])
+  @@index([createdById])
+  @@index([openedAt])
+}
+
+model WithdrawalBatch {
+  id          String                @id @default(uuid())
+  status      WithdrawalBatchStatus @default(OPEN)
+  totalAmount Decimal
+  note        String?
+  createdAt   DateTime              @default(now())
+
+  profileId   Int    @default(1)
+  createdById String
+
+  profile   Profile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  createdBy  User    @relation("WithdrawalCreatedBy", fields: [createdById], references: [id])
+
+  payouts Payout[]
+
+  @@index([profileId])
+  @@index([status])
+  @@index([createdAt])
+}
+
+model Payout {
+  id             String @id @default(uuid())
+  batchId        String
+  operatorUserId String
+
+  grossAmount        Decimal
+  contributionAmount Decimal @default(0.0)
+  netAmount          Decimal
+
+  status        PayoutStatus @default(PENDING)
+  confirmedAt   DateTime?
+  confirmedById String?
+
+  batch       WithdrawalBatch @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  operator    User            @relation("PayoutOperator", fields: [operatorUserId], references: [id], onDelete: Cascade)
+  confirmedBy User?           @relation("PayoutConfirmedBy", fields: [confirmedById], references: [id], onDelete: SetNull)
+
+  @@unique([batchId, operatorUserId])
+  @@index([operatorUserId])
+}
+
+model WithdrawalRequest {
+  id              String                  @id @default(uuid())
+  operatorUserId  String
+  profileId       Int                     @default(1)
+  status          WithdrawalRequestStatus @default(PENDING)
+  requestedAmount Decimal
+  approvedAmount  Decimal?
+  note            String?
+
+  createdAt   DateTime @default(now())
+  decidedAt   DateTime?
+  decidedById String?
+  paidAt      DateTime?
+  paidById    String?
+
+  profile   Profile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  operator  User    @relation("WithdrawalRequestOperator", fields: [operatorUserId], references: [id], onDelete: Cascade)
+  decidedBy User?   @relation("WithdrawalRequestDecider", fields: [decidedById], references: [id], onDelete: SetNull)
+  paidBy    User?   @relation("WithdrawalRequestPayer", fields: [paidById], references: [id], onDelete: SetNull)
+
+  @@index([profileId])
+  @@index([operatorUserId, status])
+  @@index([createdAt])
+}
+
+model AppConfig {
+  // 1 config por profile. Mantemos id numérico para compatibilidade.
+  id        Int  @id
+  profileId Int  @unique @default(1)
+
+  ownerContributionPercent Decimal @default(0.0) // 0-1
+  taxPercent               Decimal @default(0.0) // 0-1. Se 0, usa tabela progressiva anual.
+
+  // Lista de contas (labels) para seleção no painel. Armazenada como JSON string.
+  // Ex.: ["Amaro","Erika","Luiz","Outros"]
+  accountsJson String @default("[]")
+
+  updatedAt DateTime @updatedAt
+
+  profile Profile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+
+  @@index([profileId])
+}
+
+model AuditLog {
+  id          String   @id @default(uuid())
+  actorUserId String?
+  profileId   Int      @default(1)
+  action      String
+  entityType  String
+  entityId    String
+  before      Json?
+  after       Json?
+  ip          String?
+  userAgent   String?
+  createdAt   DateTime @default(now())
+
+  actor   User?   @relation(fields: [actorUserId], references: [id], onDelete: SetNull)
+  profile Profile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+
+  @@index([profileId])
+  @@index([entityType, entityId])
+  @@index([createdAt])
+}
+
+
+enum OperatorPercentKind {
+  INDIVIDUAL
+  GLOBAL
+}
+
+model OperatorPercentHistory {
+  id               String            @id @default(uuid())
+  operatorProfileId String
+  kind             OperatorPercentKind
+  percent          Decimal
+  effectiveFrom    DateTime          @default(now())
+  createdAt        DateTime          @default(now())
+
+  operatorProfile OperatorProfile @relation(fields: [operatorProfileId], references: [id], onDelete: Cascade)
+
+  @@index([operatorProfileId])
+  @@index([operatorProfileId, kind, effectiveFrom])
+}
