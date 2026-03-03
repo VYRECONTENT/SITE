@@ -1,0 +1,17 @@
+v53.2.11 — Operator settings + third-party ticket fixes
+
+Principais correções:
+- Operadores (não-admin) agora veem a aba /operator-settings no menu.
+- Operadores individuais começam sem perfis predefinidos.
+- Perfis automáticos legados ("Perfil 1/2/3" ou "<email> • Perfil 1/2/3") são limpos/ignorados para operadores individuais.
+- Operadores individuais veem apenas os próprios perfis nos Tickets.
+- Operadores individuais não usam "Outros".
+- Pool global / Admin continuam vendo todos os perfis.
+- Ticket com terceiro: preview do líquido no grid agora usa a mesma regra de divisão/taxa do backend.
+- Modal de edição agora mostra toda a seção de operação com terceiro quando aplicável.
+- Checkbox "Cobrir 100% das perdas" usa o mesmo padrão visual (.big-check).
+- Botão "Editar" agora também respeita canEditTickets.
+
+Melhoria de estabilidade/performance:
+- Removidas gravações desnecessárias no banco durante GET /config de operadores individuais.
+- Reduzido risco de perfis "fantasmas" aparecerem no seletor de Tickets.

@@ -1,0 +1,43 @@
+services:
+  db:
+    image: postgres:16
+    container_name: betapp-db
+    environment:
+      POSTGRES_USER: finops
+      POSTGRES_PASSWORD: finops
+      POSTGRES_DB: finops
+    volumes:
+      - betapp_pg:/var/lib/postgresql/data
+    restart: unless-stopped
+
+  api:
+    container_name: betapp-api
+    build:
+      context: /opt/betapp/src
+      dockerfile: /opt/betapp/Dockerfile.api
+    env_file: /opt/betapp/.env
+    depends_on: [db]
+    ports:
+      - "3001:3001"
+    restart: unless-stopped
+    command:
+      - bash
+      - -lc
+      - >
+        cd /app &&
+        pnpm -C apps/api prisma:generate &&
+        node /app/apps/api/dist/src/main.js
+
+  web:
+    container_name: betapp-web
+    build:
+      context: /opt/betapp/src
+      dockerfile: /opt/betapp/Dockerfile.web
+    env_file: /opt/betapp/.env
+    depends_on: [api]
+    ports:
+      - "3000:3000"
+    restart: unless-stopped
+
+volumes:
+  betapp_pg:

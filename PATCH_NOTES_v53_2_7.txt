@@ -1,0 +1,23 @@
+v53.2.7 – Global withdrawal base fix
+
+Correção principal
+- O saldo do operador global estava usando profitWithdrawable (já líquido e já com withdrawnTotal abatido)
+  e depois ainda descontava paid/approved do próprio operador.
+- Isso fazia o mesmo saque entrar duas vezes no cálculo.
+
+Nova regra
+- Base do operador global = lucro líquido sacável antes dos saques (profitWithdrawable + withdrawnTotal)
+- Depois o sistema desconta somente os saques do próprio operador uma única vez.
+
+Impacto esperado
+- Exemplo real:
+  lucro líquido sacável = 9.023,46
+  operador global 50% = 4.511,73
+  saque pago anterior = 3.970,00
+  saldo correto do operador = 541,73
+
+Arquivos alterados
+- apps/api/src/modules/dashboard/dashboard.service.ts
+- apps/api/src/modules/operators/operators.service.ts
+- apps/api/src/modules/withdrawalRequests/withdrawalRequests.service.ts
+- apps/api/src/modules/withdrawals/withdrawals.service.ts

@@ -1,0 +1,22 @@
+version: "3.9"
+services:
+  db:
+    image: postgres:16
+    container_name: finops_db
+    environment:
+      POSTGRES_USER: finops
+      POSTGRES_PASSWORD: finops
+      POSTGRES_DB: finops
+    ports:
+      - "5432:5432"
+    volumes:
+      - finops_pg:/var/lib/postgresql/data
+  adminer:
+    image: adminer:4
+    container_name: finops_adminer
+    ports:
+      - "8080:8080"
+    depends_on:
+      - db
+volumes:
+  finops_pg:

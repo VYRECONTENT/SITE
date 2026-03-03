@@ -1,0 +1,16 @@
+BET OPERATION MANAGER - v53.2.6
+
+Correções financeiras travadas nesta versão:
+- Operador global usa a base de lucro líquido sacável acumulado (profitWithdrawable).
+- A contribuição do operador NÃO é aplicada novamente na parcela global.
+- A contribuição continua incidindo apenas na parcela individual do operador.
+- Solicitações APPROVED/PAID não entram novamente no lote.
+- Histórico de solicitações permanece visível.
+- Cancelamento de lote disponível enquanto nenhum payout estiver PAID.
+
+Exemplo validado:
+profitWithdrawable = 9.024,00
+globalPercent = 50%
+available global = 4.512,00
+
+A diferença anterior (~541,44) era exatamente 12% aplicado de novo em 4.512,00.
